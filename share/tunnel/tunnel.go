@@ -187,48 +187,26 @@ func (t *Tunnel) BindRemotes(ctx context.Context, remotes []*settings.Remote) er
 }
 
 func (t *Tunnel) keepAliveLoop(sshConn ssh.Conn) {
-	//ping forever
-	keepAliveInterval := t.Config.KeepAlive
-	if keepAliveInterval < 5*time.Second {
-		keepAliveInterval = 5 * time.Second
+	//The caller only starts this when KeepAlive > 0, but never spin if that
+	//ever changes.
+	interval := t.Config.KeepAlive
+	if interval <= 0 {
+		return
 	}
-
-	reply_timeout := 2 * time.Second
+	//A reply timeout longer than the ping interval would let pings queue up
+	//behind each other on a slow link, so cap it at the interval.
+	timeout := 2 * time.Second
+	if interval < timeout {
+		timeout = interval
+	}
+	//ping until one fails, then drop the connection so the client reconnects
 	for {
-		time.Sleep(keepAliveInterval)
-
-		errChannel := make(chan error, 2)
-
-		timeoutTimer := time.AfterFunc(reply_timeout, func() {
-			errChannel <- errors.New("KEEPALIVE REPLY TIMEOUT ERROR")
-		})
-
-		go func() {
-			_, b, err := sshConn.SendRequest("ping", true, nil)
-
-			ret_err := err
-
-			if err == nil && len(b) > 0 && !bytes.Equal(b, []byte("pong")) {
-				t.Debugf("strange ping response")
-				ret_err = errors.New("strange ping response")
-			}
-
-			errChannel <- ret_err
-		}()
-
-		err := <-errChannel
-
-		// explicitly stop the timer, as it's no longer needed at this point.
-		timeoutTimer.Stop()
-		// errChannel should be garbage collected, as it won't be in use, even on a timeout,
-		// 	as SendRequest will be unblocked on connection closure, the goroutine will send
-		// 	 an error message and finish, therefore releasing the channel.
-
-		if err != nil {
+		time.Sleep(interval)
+		if err := t.keepAlivePing(sshConn, timeout); err != nil {
+			t.Debugf("keepalive failed: %s", err)
 			break
 		}
 	}
-	//close ssh connection on abnormal ping
 	sshConn.Close()
 }
 
