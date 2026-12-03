@@ -1,13 +1,25 @@
 version: 2
 updates:
-  # Maintain dependencies for GitHub Actions
+  # GitHub Actions.
+  # Weekly, not monthly: anchore/scan-action pins the Grype binary INSIDE the
+  # action (GrypeVersion.js), so bumping the action is the only way that pin
+  # moves. A month of drift here is a month of scanning with an old database.
   - package-ecosystem: "github-actions"
     directory: "/"
     schedule:
-      interval: "monthly"
+      interval: "weekly"
 
-# Dependencies listed in go.mod
+  # Base images. Dependabot understands a digest-pinned `FROM image:tag@sha256:...`
+  # and bumps BOTH the tag and the digest, so pinning for reproducibility does
+  # not leave us frozen on a stale base. Without this entry, a pinned digest
+  # never moves and the image silently rots.
+  - package-ecosystem: "docker"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+
+  # Go modules.
   - package-ecosystem: "gomod"
-    directory: "/" # Location of package manifests
+    directory: "/"
     schedule:
       interval: "monthly"
