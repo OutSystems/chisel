@@ -1,2 +1,63 @@
-.github/workflows/ci.yml merge=ours
-.github/workflows/promote.yml merge=ours
+# Fork-sync protection for OutSystems-owned files.
+#
+# This repo is a fork of jpillora/chisel and is synced from upstream regularly.
+# `merge=ours` keeps OUR version of a path when an upstream merge touches it.
+#
+# ⚠ REQUIRED ONE-TIME SETUP IN EVERY CLONE ⚠
+# The `ours` merge driver is NOT built into git. Without this config these rules
+# silently do nothing and upstream will overwrite the files below:
+#
+#     git config merge.ours.driver true
+#
+# It is local config and cannot be committed, so each developer — and any CI
+# job that merges from upstream — must run it once. Verify with:
+#
+#     git config --get merge.ours.driver     # must print: true
+#
+# Note: this protects MERGES. Cherry-picks of upstream commits that touch these
+# paths still need manual review.
+
+# --- Paths that exist in BOTH our fork and upstream (real collisions) ---
+.github/workflows/ci.yml       merge=ours
+
+# promote.yml is NEUTERED, NOT DELETED, and must stay that way.
+#
+# Upstream ships a real 56-line workflow here: on `release: published` it
+# retags the version manifest to latest/<major>/<major>.<minor> on GHCR AND
+# Docker Hub via `docker buildx imagetools create` -- no vulnerability gate
+# anywhere in front of it. We do not want it.
+#
+# We keep the path occupied by an INERT PLACEHOLDER: a valid workflow whose
+# only trigger is workflow_dispatch and whose only job explains itself and
+# fails. That is load-bearing in two ways:
+#   1. it can never fire on its own, and holds no permissions;
+#   2. `merge=ours` binds to a PATH. With the path occupied, every upstream
+#      sync resolves in our favour and upstream's version stays out.
+#
+# Deleting the path instead would remove the shield silently -- nothing fails
+# until the next sync, which then restores upstream's version.
+#
+# Production OutSystems/chisel currently truncates this file to 0 bytes
+# instead. That works, but GitHub records a FAILED run for an unparseable
+# workflow on every push, and a permanently red Actions tab trains people to
+# ignore the red that matters. Fold this approach back at cutover.
+#
+# CI pins the file by SHA-256, so a cherry-pick or hand edit fails the build:
+# see "Assert neutered workflows are still neutered" in ci.yml.
+.github/workflows/promote.yml  merge=ours
+
+# --- OutSystems-only files (RDODCP-1463). No upstream collision today;
+#     these entries are defensive in case upstream later adds the same paths. ---
+.github/workflows/release.yml  merge=ours
+.github/workflows/rescan.yml   merge=ours
+.trivyignore                   merge=ours
+.grype.yaml                    merge=ours
+.gitattributes                 merge=ours
+scripts/scan-report.sh         merge=ours
+scripts/setup-fork-sync.sh     merge=ours
+
+# --- OutSystems-only, pre-existing. Upstream keeps its own copies under
+#     .github/ (goreleaser.yml, ko-base.Dockerfile), so these do not collide
+#     today, but they are ours and must survive any future upstream change. ---
+goreleaser.yml                 merge=ours
+Dockerfile                     merge=ours
