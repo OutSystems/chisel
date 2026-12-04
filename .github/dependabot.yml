@@ -1,13 +1,22 @@
 version: 2
 updates:
-  # Maintain dependencies for GitHub Actions
+  # GitHub Actions.
+  # Weekly, not monthly: anchore/scan-action pins the Grype binary INSIDE the
+  # action (GrypeVersion.js), so bumping the action is the only way that pin
+  # moves. A month of drift here is a month of scanning with an old database.
   - package-ecosystem: "github-actions"
     directory: "/"
     schedule:
-      interval: "monthly"
+      interval: "weekly"
 
-# Dependencies listed in go.mod
+  # Base images. Proposes a PR when a newer base image is published.
+  - package-ecosystem: "docker"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+
+  # Go modules.
   - package-ecosystem: "gomod"
-    directory: "/" # Location of package manifests
+    directory: "/"
     schedule:
       interval: "monthly"
