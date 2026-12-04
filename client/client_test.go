@@ -30,10 +30,8 @@ func TestCustomHeaders(t *testing.T) {
 		KeepAlive:        time.Second,
 		MaxRetryInterval: time.Second,
 		Server:           server.URL,
-		//an ephemeral port, not a hardcoded one: this test previously bound
-		//9000 and failed on any machine already using it
-		Remotes: []string{availableTCPPort(t)},
-		Headers: headers,
+		Remotes:          []string{"9000"},
+		Headers:          headers,
 	}
 	c, err := NewClient(&config)
 	if err != nil {
