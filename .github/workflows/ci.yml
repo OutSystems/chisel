@@ -29,9 +29,9 @@
 #   because the Go security team does not publish CVSS scores. A plain
 #   "severity: CRITICAL,HIGH" filter therefore drops them silently — which is
 #   what the old pipeline does today. Remediating a stdlib CVE is a one-line
-#   bump of the "go"
-#   directive in go.mod, so this workflow scans every severity and gates on any
-#   stdlib finding regardless of score, printing the Go version that fixes it.
+#   bump of the "go" directive in go.mod, so this workflow scans every severity
+#   and gates on any stdlib finding regardless of score, printing the Go
+#   version that fixes it.
 #
 # Deferred: cosign signing, SLSA provenance, SBOM (separate story).
 
