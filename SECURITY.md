@@ -15,9 +15,7 @@ advisory is published. If you cannot use that form, contact OutSystems through
 the channel listed at <https://www.outsystems.com/trust/> and reference this
 repository.
 
-<!-- TODO(RDODCP-1464): name the response owner and the internal escalation
-     path before this repository is made public. The threat model commits to a
-     named owner; this file must not go public with that unanswered. -->
+<!-- TODO(RDODCP-1464): name the response owner here. -->
 
 ## What to expect
 
