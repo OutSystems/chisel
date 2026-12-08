@@ -2,8 +2,8 @@
 # One-time per-clone setup so .gitattributes `merge=ours` rules work.
 #
 # The `ours` merge driver is not built into git and git config cannot be
-# committed, so every clone needs this. Without it, syncing from upstream
-# silently overwrites OutSystems-owned files such as .github/workflows/ci.yml.
+# committed, so every clone needs this. Without it, an upstream sync silently
+# overwrites locally owned files such as .github/workflows/ci.yml.
 set -euo pipefail
 
 git config merge.ours.driver true
