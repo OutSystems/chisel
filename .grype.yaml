@@ -1,0 +1,9 @@
+# Grype config. Auto-discovered from the working directory, so no -c flag is
+# needed. Each suppression needs a reference, a reason and a review date.
+#
+# CVE-2026-85091 — zlib heap buffer overflow, no fixed version upstream for
+# the affected range. Blocking on an unfixable CVE would hold back every other
+# patch in the image (see RDODCP-1650). Re-evaluate when Alpine ships a fix.
+# Ref: RDODCP-1650  |  Review by: 2027-03-31
+ignore:
+  - vulnerability: CVE-2026-85091

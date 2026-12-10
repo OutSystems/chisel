@@ -72,6 +72,25 @@ type Client struct {
 
 // NewClient creates a new client instance
 func NewClient(c *Config) (*Client, error) {
+	//apply retry interval defaults.
+	//
+	//The help text on MinRetryInterval/MaxRetryInterval documents 1 second
+	//and 5 minutes, but nothing applied them: a zero value was passed
+	//straight to backoff.Backoff, which substitutes its OWN defaults of
+	//100ms and 10s. The documented behaviour was therefore never the real
+	//behaviour, and a disconnected client reconnected ten times more
+	//aggressively than intended.
+	if c.MinRetryInterval <= 0 {
+		c.MinRetryInterval = time.Second
+	}
+	if c.MaxRetryInterval <= 0 {
+		c.MaxRetryInterval = 5 * time.Minute
+	}
+	//an inverted range would make backoff.Backoff return Max on every
+	//attempt, i.e. silently stop backing off. Raise Max instead.
+	if c.MaxRetryInterval < c.MinRetryInterval {
+		c.MaxRetryInterval = c.MinRetryInterval
+	}
 	//apply default scheme
 	if !strings.HasPrefix(c.Server, "http") {
 		c.Server = "http://" + c.Server

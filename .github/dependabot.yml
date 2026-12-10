@@ -1,13 +1,20 @@
 version: 2
 updates:
-  # Maintain dependencies for GitHub Actions
+  # GitHub Actions. Weekly: the scan action pins its scanner binary
+  # internally, so bumping the action is the only way that pin moves.
   - package-ecosystem: "github-actions"
     directory: "/"
     schedule:
-      interval: "monthly"
+      interval: "weekly"
 
-# Dependencies listed in go.mod
+  # Base images. Proposes a PR when a newer base image is published.
+  - package-ecosystem: "docker"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+
+  # Go modules.
   - package-ecosystem: "gomod"
-    directory: "/" # Location of package manifests
+    directory: "/"
     schedule:
       interval: "monthly"
