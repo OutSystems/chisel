@@ -489,7 +489,7 @@ Less common knobs are environment variables, all read with a `CHISEL_` prefix (e
 | `SSH_TIMEOUT`   | client      | `30s`              | ssh handshake timeout                              |
 | `CONFIG_TIMEOUT`| server      | `10s`              | wait for the client's config request               |
 | `SSH_WAIT`      | both        | `35s`              | how long new tunnels wait for an active connection |
-| `PING_TIMEOUT`  | both        | keepalive interval | keepalive ping reply timeout (no pings if `--keepalive 0`) |
+| `PING_TIMEOUT`  | both        | `2s`, capped at the keepalive interval | keepalive ping reply timeout (no pings if `--keepalive 0`) |
 | `DIAL_TIMEOUT`  | exit node   | `30s`              | tcp dial timeout for tunnel targets                |
 | `WS_READ_LIMIT` | both        | `524288`           | max inbound websocket message bytes (0 = no limit; negative = default) |
 | `WS_BUFF_SIZE`  | both        | go default         | websocket read/write buffer sizes                  |

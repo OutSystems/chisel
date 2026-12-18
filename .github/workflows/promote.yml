@@ -1,0 +1,42 @@
+# DISABLED PLACEHOLDER — this workflow intentionally does nothing.
+#
+# Upstream jpillora/chisel ships a REAL workflow at this path. On
+# `release: published` it retags the version manifest to latest, <major>
+# and <major>.<minor> on GHCR *and Docker Hub*, via
+# `docker buildx imagetools create`, with no vulnerability scan anywhere in
+# front of it. OutSystems does not want that behaviour.
+#
+# WHY THE FILE IS KEPT RATHER THAN DELETED
+# .gitattributes maps this PATH to `merge=ours`. With the path occupied,
+# every upstream sync resolves in our favour and upstream's version can
+# never land. Delete the path and that protection silently stops working —
+# nothing fails until the next sync, which then restores upstream's version.
+#
+# WHY AN INERT STUB RATHER THAN A 0-BYTE FILE
+# GitHub records a failed run for every unparseable workflow on every push.
+# A permanently red Actions tab trains people to ignore the red that
+# matters — such as the nightly rescan finding a CRITICAL CVE. A valid stub
+# keeps the path occupied, lints cleanly, and never fires on its own.
+#
+# Image promotion of a SCANNED image happens in release.yml, after the gate.
+# If you need tag promotion, add it there. Not here.
+#
+# CI asserts this file's exact SHA-256. Editing it fails the build on
+# purpose — see "Assert neutered workflows" in ci.yml.
+
+name: promote (disabled placeholder)
+
+on:
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  disabled:
+    name: This workflow is intentionally disabled
+    runs-on: ubuntu-latest
+    steps:
+      - name: Explain and fail
+        run: |
+          echo "::error::promote.yml is a disabled placeholder. Image promotion happens in release.yml, behind the vulnerability gate. See the comment block at the top of this file."
+          exit 1

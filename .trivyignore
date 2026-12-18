@@ -1,0 +1,8 @@
+# Trivy suppressions. Each entry needs a reference, a reason and a review date.
+#
+# CVE-2026-48113 — false positive for this build. The fix is present (PR #51,
+# in v1.11.5-os.1 and later); Trivy flags it because the fork tag
+# `1.11.5-os.N` is a SemVer pre-release of `1.11.5` and so sorts below it.
+# Drop this once the fork rebases above upstream 1.11.5.
+# Ref: RDODCP-917  |  Review by: 2027-03-31
+CVE-2026-48113

@@ -20,8 +20,14 @@ func InterruptContext() context.Context {
 	//(SIGTERM never fires on windows, os.Interrupt covers ctrl-c)
 	signal.Notify(sig, os.Interrupt, syscall.SIGTERM)
 	go func() {
-		sig := make(chan os.Signal, 1)
-		signal.Notify(sig, os.Interrupt, syscall.SIGTERM) //windows compatible?
+		//read the channel registered ABOVE. This goroutine used to create a
+		//second channel and register that instead, which left a race: signal
+		//delivery is non-blocking per channel, so a SIGTERM arriving before
+		//this goroutine was scheduled went only to the outer channel, which
+		//nothing ever read, and was dropped. The process then ignored the
+		//signal entirely instead of shutting down -- `docker stop` or a
+		//kubernetes termination immediately after start would hang until the
+		//grace period expired and SIGKILL landed.
 		s := <-sig
 		log.Printf("Graceful shutdown signal received: %s", s)
 		signal.Stop(sig)
