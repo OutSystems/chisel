@@ -168,6 +168,20 @@ $ chisel server --help
     authfile with {"<user:pass>": [""]}. If unset, it will use the
     environment variable AUTH.
 
+    --token, An optional shared secret which clients must present in an
+    HTTP header on the websocket upgrade, checked before a session is
+    started. When unset (the default) no header is checked and the server
+    behaves exactly as it does without this flag. This is intended for
+    deployments where a proxy in front of chisel already validates the
+    same value: setting it here means a client which reaches chisel
+    directly, bypassing that proxy, is refused. The header defaults to
+    "token" and can be changed with --token-header. If unset, it will use
+    the environment variable CHISEL_TOKEN.
+
+    --token-header, The name of the HTTP header which carries the --token
+    value (defaults to "token", or the environment variable
+    CHISEL_TOKEN_HEADER). Has no effect unless --token is set.
+
     --keepalive, An optional keepalive interval. Since the underlying
     transport is HTTP, in many instances we'll be traversing through
     proxies, often these proxies will close idle connections. You must
@@ -407,6 +421,35 @@ Notes on authfile behavior:
 
 Internally, this is done using the _Password_ authentication method provided by SSH. Learn more about `crypto/ssh` here http://blog.gopheracademy.com/go-and-ssh/. Session opens/closes (with user, source address and remotes) and failed login attempts are logged at info level.
 
+### Token header check
+
+`--auth` and `--authfile` authenticate the *client*, inside the SSH handshake. `--token` is a different control: it checks a shared secret in an HTTP header on the websocket upgrade, **before** a session is started.
+
+It exists for deployments which run chisel behind a proxy that validates the same value. The proxy protects the front door, but it does not protect the server: anything able to reach chisel's listening port directly skips the proxy and, with `--reverse`, can open a tunnel. Giving chisel the same secret closes that bypass.
+
+```sh
+chisel server --reverse --token "$GATEWAY_TOKEN"
+# or
+CHISEL_TOKEN="$GATEWAY_TOKEN" chisel server --reverse
+```
+
+Clients need no new flag — the existing `--header` carries the value:
+
+```sh
+chisel client --header "token: $GATEWAY_TOKEN" https://gateway.example.com R:1080:socks
+```
+
+Behaviour worth knowing:
+
+- **Off by default.** Without `--token` no header is read and the server behaves exactly as it did before the flag existed, so upgrading is safe and the check can be turned on later, per deployment.
+- Only chisel sessions are guarded. `/health`, `/version`, `--backend` and websockets using another subprotocol are untouched, so health checks and the plain-sight proxy keep working.
+- A refused request gets `401` and never reaches the websocket upgrade or the SSH handshake, so it consumes no session.
+- The comparison is constant time, and the value is never written to logs or to the response. Refusals log the source address and whether the header was `missing`, `repeated` or a `mismatch`.
+- A **repeated** header is refused even if one of its values matches. Two values would let the fronting proxy validate one and chisel the other, which is exactly the bypass the flag is meant to close.
+- `--token-header` renames the header if the proxy forwards the secret under a different name. It defaults to `token`, is matched case-insensitively as HTTP requires, and is validated at startup.
+
+This is a fork-specific flag and is not in upstream chisel.
+
 ### TLS Guide
 
 The simplest secure setup is `--tls-domain`, which provisions a LetsEncrypt certificate automatically (requires port 443 and a DNS record pointing at the server):
@@ -498,7 +541,7 @@ Less common knobs are environment variables, all read with a `CHISEL_` prefix (e
 | `UDP_MAX_CONNS` | both        | `100`              | max udp flows or return peers per tunnel           |
 | `SHUTDOWN_GRACE`| server      | `5s`               | http request drain time on shutdown                |
 
-`HOST`, `PORT`, `AUTH`, and `CHISEL_KEY`/`CHISEL_KEY_FILE` are documented in the `--help` texts above.
+`HOST`, `PORT`, `AUTH`, `CHISEL_TOKEN`/`CHISEL_TOKEN_HEADER` and `CHISEL_KEY`/`CHISEL_KEY_FILE` are documented in the `--help` texts above.
 
 #### Caveats
 
@@ -546,6 +589,7 @@ Since WebSockets support is required:
   - client exits non-zero when `--max-retry-count` is exhausted; new `--min-retry-interval` (default 1s); `socks5://` accepted for `--proxy`
   - `go install` builds report their real version; sessions and failed logins are logged at info level
   - new `--disable-forward` server flag refuses connections through forward (non-reverse) remotes; this flag is specific to this fork and is not in upstream
+  - new `--token` / `--token-header` server flags check a shared secret on the websocket upgrade, so a client reaching the server directly cannot bypass a proxy that validates the same value; off by default, and specific to this fork
   - refused outbound connections are logged at info level with the requested target (`Denied outbound connection to "<host:port>"`)
   - releases now ship goreleaser-built multi-arch Docker images to GHCR and Docker Hub with correctly stamped versions; releasing is two-stage — tagging builds a draft GitHub release plus version-tagged images, and publishing the draft promotes the Docker `latest` / `X` / `X.Y` tags
 

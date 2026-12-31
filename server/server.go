@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httputil"
+	"net/textproto"
 	"net/url"
 	"os"
 	"regexp"
@@ -19,20 +20,23 @@ import (
 	"github.com/jpillora/chisel/share/settings"
 	"github.com/jpillora/requestlog"
 	"golang.org/x/crypto/ssh"
+	"golang.org/x/net/http/httpguts"
 )
 
 // Config is the configuration for the chisel service
 type Config struct {
-	KeySeed   string        `opts:"name=key,short=-" help:"(deprecated use --keygen and --keyfile instead) An optional string to seed the generation of a ECDSA public and private key pair. All communications will be secured using this key pair. Share the subsequent fingerprint with clients to enable detection of man-in-the-middle attacks (defaults to the CHISEL_KEY environment variable, otherwise a new key is generate each run)."`
-	KeyFile   string        `opts:"name=keyfile,short=-" help:"An optional path to a PEM-encoded SSH private key. When this flag is set, the --key option is ignored, and the provided private key is used to secure all communications. (defaults to the CHISEL_KEY_FILE environment variable). Since ECDSA keys are short, you may also set keyfile to the inline key string itself, exactly as printed by --keygen (a base64 string with a \"ck-\" prefix); no extra base64 encoding is needed."`
-	AuthFile  string        `opts:"name=authfile,short=-" help:"An optional path to a users.json file. This file should be an object with users defined like:\n  {\n    \"<user:pass>\": [\"<addr-regex>\",\"<addr-regex>\"]\n  }\nwhen <user> connects, their <pass> will be verified and then each of the remote addresses will be compared against the list of address regular expressions for a match. Patterns are NOT anchored by default: \"10.0.0.1:80\" also matches \"210.0.0.1:8080\", and \".\" matches any character. Anchor your patterns, e.g. \"^10\\.0\\.0\\.1:80$\". The empty string \"\" matches every address. Addresses will always come in the form \"<remote-host>:<remote-port>\" for normal remotes, \"R:<local-interface>:<local-port>\" for reverse port forwarding remotes, and \"socks\" for SOCKS5 proxy access. Note that SOCKS5 access previously bypassed this list; existing authfiles which should allow SOCKS5 must add an entry matching \"socks\" (the empty wildcard \"\" matches everything, including \"socks\"). This file will be automatically reloaded on change. Reloads apply to new connections and to new tunnels of connected clients; established tunnels are not interrupted."`
-	Auth      string        `opts:"name=auth,short=-" help:"An optional string representing a single user with full access, in the form of <user:pass>. It is equivalent to creating an authfile with {\"<user:pass>\": [\"\"]}. If unset, it will use the environment variable AUTH."`
-	Proxy     string        `opts:"name=backend,short=-" help:"Specifies another HTTP server to proxy requests to when chisel receives a normal HTTP request. Useful for hiding chisel in plain sight. --proxy is accepted as an alias for this flag."`
-	Socks5    bool          `opts:"name=socks5,short=-" help:"Allow clients to access the internal SOCKS5 proxy. See chisel client --help for more information."`
-	Reverse   bool          `opts:"name=reverse,short=-" help:"Allow clients to specify reverse port forwarding remotes in addition to normal remotes."`
-	NoForward bool          `opts:"name=disable-forward,short=-" help:"Refuse connections through forward (non-reverse) remotes, including forward SOCKS5, UDP and stdio remotes. Reverse remotes are not affected."`
-	KeepAlive time.Duration `opts:"name=keepalive,short=-" help:"An optional keepalive interval. Since the underlying transport is HTTP, in many instances we'll be traversing through proxies, often these proxies will close idle connections. You must specify a time with a unit, for example '5s' or '2m'. Defaults to '25s' (set to 0s to disable)."`
-	TLS       TLSConfig     `opts:"mode=embedded"`
+	KeySeed     string        `opts:"name=key,short=-" help:"(deprecated use --keygen and --keyfile instead) An optional string to seed the generation of a ECDSA public and private key pair. All communications will be secured using this key pair. Share the subsequent fingerprint with clients to enable detection of man-in-the-middle attacks (defaults to the CHISEL_KEY environment variable, otherwise a new key is generate each run)."`
+	KeyFile     string        `opts:"name=keyfile,short=-" help:"An optional path to a PEM-encoded SSH private key. When this flag is set, the --key option is ignored, and the provided private key is used to secure all communications. (defaults to the CHISEL_KEY_FILE environment variable). Since ECDSA keys are short, you may also set keyfile to the inline key string itself, exactly as printed by --keygen (a base64 string with a \"ck-\" prefix); no extra base64 encoding is needed."`
+	AuthFile    string        `opts:"name=authfile,short=-" help:"An optional path to a users.json file. This file should be an object with users defined like:\n  {\n    \"<user:pass>\": [\"<addr-regex>\",\"<addr-regex>\"]\n  }\nwhen <user> connects, their <pass> will be verified and then each of the remote addresses will be compared against the list of address regular expressions for a match. Patterns are NOT anchored by default: \"10.0.0.1:80\" also matches \"210.0.0.1:8080\", and \".\" matches any character. Anchor your patterns, e.g. \"^10\\.0\\.0\\.1:80$\". The empty string \"\" matches every address. Addresses will always come in the form \"<remote-host>:<remote-port>\" for normal remotes, \"R:<local-interface>:<local-port>\" for reverse port forwarding remotes, and \"socks\" for SOCKS5 proxy access. Note that SOCKS5 access previously bypassed this list; existing authfiles which should allow SOCKS5 must add an entry matching \"socks\" (the empty wildcard \"\" matches everything, including \"socks\"). This file will be automatically reloaded on change. Reloads apply to new connections and to new tunnels of connected clients; established tunnels are not interrupted."`
+	Auth        string        `opts:"name=auth,short=-" help:"An optional string representing a single user with full access, in the form of <user:pass>. It is equivalent to creating an authfile with {\"<user:pass>\": [\"\"]}. If unset, it will use the environment variable AUTH."`
+	Token       string        `opts:"name=token,short=-" help:"An optional shared secret which clients must present in an HTTP header on the websocket upgrade, checked before a session is started. When unset (the default) no header is checked and the server behaves exactly as it does without this flag. This is intended for deployments where a proxy in front of chisel already validates the same value: setting it here means a client which reaches chisel directly, bypassing that proxy, is refused. The header defaults to \"token\" and can be changed with --token-header. If unset, it will use the environment variable CHISEL_TOKEN."`
+	TokenHeader string        `opts:"name=token-header,short=-" help:"The name of the HTTP header which carries the --token value (defaults to \"token\", or the environment variable CHISEL_TOKEN_HEADER). Has no effect unless --token is set."`
+	Proxy       string        `opts:"name=backend,short=-" help:"Specifies another HTTP server to proxy requests to when chisel receives a normal HTTP request. Useful for hiding chisel in plain sight. --proxy is accepted as an alias for this flag."`
+	Socks5      bool          `opts:"name=socks5,short=-" help:"Allow clients to access the internal SOCKS5 proxy. See chisel client --help for more information."`
+	Reverse     bool          `opts:"name=reverse,short=-" help:"Allow clients to specify reverse port forwarding remotes in addition to normal remotes."`
+	NoForward   bool          `opts:"name=disable-forward,short=-" help:"Refuse connections through forward (non-reverse) remotes, including forward SOCKS5, UDP and stdio remotes. Reverse remotes are not affected."`
+	KeepAlive   time.Duration `opts:"name=keepalive,short=-" help:"An optional keepalive interval. Since the underlying transport is HTTP, in many instances we'll be traversing through proxies, often these proxies will close idle connections. You must specify a time with a unit, for example '5s' or '2m'. Defaults to '25s' (set to 0s to disable)."`
+	TLS         TLSConfig     `opts:"mode=embedded"`
 }
 
 // Server represent a chisel service
@@ -44,6 +48,7 @@ type Server struct {
 	reverseProxy *httputil.ReverseProxy
 	sessCount    int32
 	sshConfig    *ssh.ServerConfig
+	tokenHeader  string
 	users        *settings.UserIndex
 }
 
@@ -75,6 +80,19 @@ func NewServer(c *Config) (*Server, error) {
 		if err := server.users.LoadUsers(c.AuthFile); err != nil {
 			return nil, err
 		}
+	}
+	//resolve the header carrying the shared secret. it is canonicalised
+	//once here so that every lookup and log line agrees on its spelling
+	name := c.TokenHeader
+	if name == "" {
+		name = defaultTokenHeader
+	}
+	if !httpguts.ValidHeaderFieldName(name) {
+		return nil, server.Errorf("invalid token header name %q", name)
+	}
+	server.tokenHeader = textproto.CanonicalMIMEHeaderKey(name)
+	if c.Token == "" && c.TokenHeader != "" {
+		server.Infof("Ignoring --token-header, it has no effect without --token")
 	}
 
 	var pemBytes []byte
@@ -164,6 +182,9 @@ func (s *Server) StartContext(ctx context.Context, host, port string) error {
 	s.Infof("Fingerprint %s", s.fingerprint)
 	if s.users.Len() > 0 {
 		s.Infof("User authentication enabled")
+	}
+	if s.config.Token != "" {
+		s.Infof("Token header authentication enabled (%s)", s.tokenHeader)
 	}
 	if s.reverseProxy != nil {
 		s.Infof("Reverse proxy enabled")
