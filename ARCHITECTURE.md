@@ -79,6 +79,7 @@ Parses the top-level command (`server` or `client`), then delegates to dedicated
 
 - Listens on HTTP(S) with optional TLS (manual key/cert or automatic LetsEncrypt via `autocert`).
 - Upgrades incoming WebSocket connections (matching the `chisel-v3` protocol) to SSH server sessions.
+- Optionally checks a shared secret in an HTTP header (`--token`) before the upgrade, refusing the request with `401` when it is absent, repeated or wrong. Disabled unless a token is configured; see [Token header check](README.md#token-header-check).
 - Authenticates users via SSH password auth, checked against an auth file (`users.json`) that hot-reloads on changes via `fsnotify`.
 - Validates client-requested remotes against user permissions (regex-based address matching).
 - Falls back to a reverse proxy for non-WebSocket HTTP requests, or serves `/health` and `/version` endpoints.
@@ -118,7 +119,8 @@ sequenceDiagram
     participant T as Target
 
     C->>S: HTTP Upgrade (Sec-WebSocket-Protocol: chisel-v3)
-    S->>C: 101 Switching Protocols
+    S->>S: Check token header (only if --token is set)
+    S->>C: 101 Switching Protocols (or 401, ending the exchange)
 
     Note over C,S: SSH handshake over WebSocket
     C->>S: SSH ClientConn (with user/pass if auth enabled)

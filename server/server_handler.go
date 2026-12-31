@@ -1,6 +1,7 @@
 package chserver
 
 import (
+	"crypto/subtle"
 	"fmt"
 	"net/http"
 	"strings"
@@ -22,6 +23,11 @@ func (s *Server) handleClientHandler(w http.ResponseWriter, r *http.Request) {
 	protocol := r.Header.Get("Sec-WebSocket-Protocol")
 	if upgrade == "websocket" {
 		if protocol == chshare.ProtocolVersion {
+			//checked before the upgrade, so a refused caller never
+			//reaches the websocket, the SSH handshake or a session id
+			if !s.checkToken(w, r) {
+				return
+			}
 			s.handleWebsocket(w, r)
 			return
 		}
@@ -46,6 +52,54 @@ func (s *Server) handleClientHandler(w http.ResponseWriter, r *http.Request) {
 	//missing :O
 	w.WriteHeader(404)
 	w.Write([]byte("Not found"))
+}
+
+// defaultTokenHeader is the header --token is read from unless
+// --token-header names another one. It matches the header the OutSystems
+// Cloud Connector already sends, so enabling the check needs no client change.
+const defaultTokenHeader = "token"
+
+// checkToken verifies the shared secret carried in the token header. It
+// reports whether the request may proceed; when it returns false the response
+// has already been written and the caller must stop.
+//
+// The check exists for deployments which sit chisel behind a proxy that
+// validates the same value: without it, anything able to reach chisel
+// directly skips that validation entirely and can open a tunnel. It is
+// deliberately a no-op when no token is configured, which is the default, so
+// that a server without --token behaves exactly as it did before.
+func (s *Server) checkToken(w http.ResponseWriter, r *http.Request) bool {
+	if s.config.Token == "" {
+		return true
+	}
+	values := r.Header.Values(s.tokenHeader)
+	switch len(values) {
+	case 1:
+		//the expected case, fall through to the comparison
+	case 0:
+		s.denySession(w, r, "missing")
+		return false
+	default:
+		//with two values a fronting proxy and this server may each read
+		//a different one, so the proxy's check would not be this check
+		s.denySession(w, r, "repeated")
+		return false
+	}
+	if subtle.ConstantTimeCompare([]byte(values[0]), []byte(s.config.Token)) != 1 {
+		s.denySession(w, r, "mismatch")
+		return false
+	}
+	return true
+}
+
+// denySession refuses a session and records why. The token itself is never
+// logged; info level matches failed logins, so operators see attempts without
+// enabling debug.
+func (s *Server) denySession(w http.ResponseWriter, r *http.Request, reason string) {
+	s.Infof("Denied session from %s (%s header %s)", r.RemoteAddr, s.tokenHeader, reason)
+	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+	w.WriteHeader(http.StatusUnauthorized)
+	w.Write([]byte("Unauthorized\n"))
 }
 
 // handleWebsocket is responsible for handling the websocket connection

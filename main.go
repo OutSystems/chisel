@@ -204,6 +204,12 @@ func (o *serverOptions) Run() error {
 	if config.Auth == "" {
 		config.Auth = os.Getenv("AUTH")
 	}
+	if config.Token == "" {
+		config.Token = settings.Env("TOKEN")
+	}
+	if config.TokenHeader == "" {
+		config.TokenHeader = settings.Env("TOKEN_HEADER")
+	}
 	s, err := chserver.NewServer(config)
 	if err != nil {
 		return err

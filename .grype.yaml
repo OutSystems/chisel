@@ -5,5 +5,15 @@
 # the affected range. Blocking on an unfixable CVE would hold back every other
 # patch in the image (see RDODCP-1650). Re-evaluate when Alpine ships a fix.
 # Ref: RDODCP-1650  |  Review by: 2027-03-31
+#
+# CVE-2026-157324 — BusyBox httpd environment variable injection via the Proxy
+# request header. Affects busybox 1.31.0 through 1.38.0, so no Alpine branch
+# ships a fixed version: 3.21 through 3.25 are all in range, and bumping the
+# base additionally pulls in CVE-2026-120664 (OpenSSL 3.5.x), which 3.21 does
+# not have. Not reachable here either: the attack is against busybox httpd
+# serving CGI scripts, and this image has no httpd and no CGI — the entrypoint
+# is /app/chisel running as UID 65532. Re-evaluate when busybox ships a fix.
+# Ref: RDODCP-1914  |  Review by: 2027-03-31
 ignore:
   - vulnerability: CVE-2026-85091
+  - vulnerability: CVE-2026-157324
